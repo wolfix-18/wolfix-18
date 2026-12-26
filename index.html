@@ -38,6 +38,17 @@ input{flex:1;min-width:0}
 #videos{margin:8px;flex-shrink:0}
 #controls{justify-content:center}
 @keyframes pop{from{opacity:0;transform:translateY(8px)}}
+#chat{background:#fff;color:#111}
+#chat>.row{background:#fff;border-bottom:1px solid #e5e5e5}
+#chat>.row:last-of-type{border-top:1px solid #e5e5e5;border-bottom:0}
+#chat button{background:#f1f1f2;color:#111}
+#chat #send{background:#0eadff;color:#fff}
+#status{color:#555}
+#msg{background:#f1f1f2}
+#log p,#log p.me{background:none;color:#111;align-self:stretch;max-width:100%;border-radius:0;border-left:3px solid #0eadff;padding:2px 10px}
+#log p.me{border-left-color:#f23c57}
+#log p::before{content:'SAATHI';display:block;font-size:12px;font-weight:700;color:#0eadff}
+#log p.me::before{content:'MAIN';color:#f23c57}
 </style>
 </head>
 <body>
@@ -70,7 +81,7 @@ input{flex:1;min-width:0}
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 // ===== APNA CODE YAHAN LIKHO (kam se kam 8 akshar) =====
-const MERA_CODE = 'minkupinku';
+const MERA_CODE = 'yahan-apna-code';
 // =======================================================
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
@@ -177,8 +188,11 @@ $('moon').onpointerdown = () => hold = setTimeout(() => { on = false; show('lock
 $('moon').onpointerup = $('moon').onpointerleave = $('moon').onpointercancel = () => clearTimeout(hold);
 $('moon').oncontextmenu = e => e.preventDefault();
 // App se bahar jaate hi wapas game
-document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden) location.reload(); });
-document.querySelectorAll('.back').forEach(b => b.onclick = () => location.reload());
+document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden) leave(); });
+// Bahar aate hi connection band, dono taraf chat saaf
+function leave() { conn?.close(); peer?.destroy(); $('log').textContent = ''; setTimeout(() => location.reload(), 300); }
+document.querySelectorAll('.back').forEach(b => b.onclick = leave);
+addEventListener('popstate', leave);
 
 // Passcode code me save nahi hota: usi se ek chhupa room ID banta hai
 async function roomId(pass) {
@@ -196,6 +210,7 @@ $('enter').onclick = async () => {
   if (pass !== MERA_CODE) return alert('Galat code');
   const id = await roomId(pass);
   show('chat');
+  history.pushState(null, '');
   start(id, 'a');
 };
 
@@ -224,14 +239,14 @@ function start(room, me) {
 }
 
 function connect() {
-  $('status').textContent = 'Saathi ka intezaar…';
+  $('status').textContent = '⏳ Saathi ne abhi chat nahi kholi';
   wire(peer.connect(other, {reliable:true}));
 }
 function wire(c) {
   if (c.peer !== other) return c.close();
   c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; });
   c.on('data', text => add(String(text), false));
-  c.on('close', () => { if (c === conn) { conn = null; $('status').textContent = 'Offline'; } });
+  c.on('close', () => { if (c === conn) { conn = null; $('log').textContent = ''; $('status').textContent = 'Saathi chala gaya'; } });
 }
 function add(text, mine) {
   const p = document.createElement('p');
