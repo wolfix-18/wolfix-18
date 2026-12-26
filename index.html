@@ -24,6 +24,20 @@ input{flex:1;min-width:0}
 #videos{position:relative;height:45%}
 #remote{width:100%;height:100%;background:#000;border-radius:12px}
 #local{position:absolute;right:8px;bottom:8px;width:28%;border-radius:8px}
+#lock{justify-content:center;text-align:center;background:linear-gradient(160deg,#141852,#3b1c6b)}
+#lock input,#lock button{width:100%;max-width:340px;align-self:center}
+#lock input{text-align:center;padding:14px}
+#chat{padding:0;gap:0;background:#0d1028}
+#chat>.row{padding:10px 12px;background:#1b1e4b;flex-wrap:nowrap}
+#chat button{border-radius:999px}
+#status{font-weight:600}
+#log{padding:14px 12px;gap:8px}
+#log p{border-radius:18px 18px 18px 4px;background:#2a2f66;animation:pop .2s ease-out}
+#log p.me{border-radius:18px 18px 4px 18px;background:linear-gradient(135deg,#ffd23f,#ff9f43)}
+#msg{border-radius:999px;background:#fff;color:#111;padding-left:18px}
+#videos{margin:8px;flex-shrink:0}
+#controls{justify-content:center}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}}
 </style>
 </head>
 <body>
@@ -55,6 +69,9 @@ input{flex:1;min-width:0}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
+// ===== APNA CODE YAHAN LIKHO (kam se kam 8 akshar) =====
+const MERA_CODE = 'minkupinku';
+// =======================================================
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
 let peer, conn, call, stream, other, timer, score = 0;
@@ -69,8 +86,18 @@ function resize() {
 }
 addEventListener('resize', () => { if (!$('game').hidden) resize(); });
 resize(); items = []; sparks = [];
+let combo = 0, past = [];
+try { past = JSON.parse(localStorage.getItem('past')) || []; } catch {}
+let lives = 3, safe = 0, level = 1, banner = 0, ac;
+function beep(f, d = .12) {
+  if (!ac) return;
+  const o = ac.createOscillator(), v = ac.createGain();
+  o.frequency.value = f; v.gain.value = .08; o.connect(v); v.connect(ac.destination);
+  o.start(); o.stop(ac.currentTime + d);
+}
 cv.onpointerdown = e => {
-  if (!on) { on = true; score = 0; items = []; spawn = 0; }
+  ac ||= new AudioContext(); ac.resume();
+  if (!on) { on = true; score = 0; items = []; spawn = 0; lives = 3; combo = 0; safe = 0; level = 1; banner = 0; }
   ship.to = e.clientX;
 };
 cv.onpointermove = e => ship.to = e.clientX;
@@ -86,7 +113,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, .05); last = now;
   if ($('game').hidden) return;
-  g.fillStyle = '#0f1238'; g.fillRect(0, 0, W, H);
+  g.fillStyle = ['#0f1238','#2a0f38','#0f3830','#38180f'][(level-1) % 4]; g.fillRect(0, 0, W, H);
   g.fillStyle = '#aab4ff';
   for (const s of sky) { s.y = (s.y + s.v*dt) % H; g.fillRect(s.x, s.y, 2, s.v/25); }
   const sy = H - 100;
@@ -95,19 +122,32 @@ function frame(now) {
     spawn -= dt;
     if (spawn <= 0) {
       spawn = Math.max(.25, .7 - score*.008);
-      items.push({x:30+Math.random()*(W-60), y:-40, rock:Math.random() < .65, a:0});
+      items.push({x:30+Math.random()*(W-60), y:-40, rock:Math.random() < .65, shield:Math.random() < .06, a:0});
     }
     for (const it of items) {
-      it.y += (220 + score*5)*dt; it.a += dt*3;
+      it.y += (220 + Math.min(score,80)*5)*dt; it.a += dt*3;
+      if (level > 1 && it.rock && it.a > 0) it.x += Math.sin(it.a*2) * 90*dt;
       if (Math.hypot(it.x-ship.x, it.y-sy) < 40) {
-        it.gone = true; burst(it.x, it.y, it.rock ? '#ff6b4a' : '#ffd23f');
-        if (it.rock) { on = false; best = Math.max(best, score); try { localStorage.setItem('best', best); } catch {} }
-        else score++;
+        it.gone = true;
+        burst(it.x, it.y, it.shield ? '#4ad8ff' : it.rock ? '#ff6b4a' : '#ffd23f');
+        if (it.shield) { safe = 5; beep(600, .3); }
+        else if (!it.rock) {
+          const before = score; score += 1 + Math.floor(++combo / 5); beep(880 + combo*20);
+          if (Math.floor(score/10) > Math.floor(before/10)) { level++; banner = 1.5; beep(1200, .3); }
+        } else if (safe <= 0) {
+          lives--; combo = 0; safe = 1.5; beep(120, .3); navigator.vibrate?.(200);
+          if (!lives) { on = false; best = Math.max(best, score); try { localStorage.setItem('best', best); past = [score, ...past].slice(0,5); localStorage.setItem('past', JSON.stringify(past)); } catch {} }
+        }
       }
-      emoji(it.rock ? '🪨' : '⭐', it.x, it.y, 36, it.a);
+      emoji(it.shield ? '🛡️' : it.rock ? (level > 1 ? '👾' : '🪨') : '⭐', it.x, it.y, 36, it.shield || (it.rock && level > 1) ? 0 : it.a);
     }
     items = items.filter(it => !it.gone && it.y < H+40);
     emoji('🔥', ship.x, sy + 34 + Math.sin(now/50)*3, 22, Math.PI);
+  }
+  safe -= dt; banner -= dt;
+  if (on && safe > 0) {
+    g.strokeStyle = '#4ad8ff'; g.lineWidth = 3;
+    g.beginPath(); g.arc(ship.x, sy, 40 + Math.sin(now/100)*3, 0, 7); g.stroke();
   }
   emoji('🚀', ship.x, sy, 52, -Math.PI/4);
   for (const p of sparks) {
@@ -117,10 +157,16 @@ function frame(now) {
   g.globalAlpha = 1; sparks = sparks.filter(p => p.life > 0);
   g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 20px system-ui';
   g.fillText('Score ' + score + '   Best ' + Math.max(best, score), 16, 36);
+  if (on) g.fillText('❤️'.repeat(lives) + '  Level ' + level + (combo > 4 ? '  🔥x' + (1 + Math.floor(combo/5)) : ''), 16, 66);
+  if (on && banner > 0) {
+    g.textAlign = 'center'; g.font = 'bold 40px system-ui';
+    g.fillText('Level ' + level + '!', W/2, H/3);
+  }
   if (!on) {
     g.textAlign = 'center'; g.font = 'bold 32px system-ui';
     g.fillText('Space Rider', W/2, H/2 - 20);
     g.font = '18px system-ui'; g.fillText('Khelne ke liye tap karo', W/2, H/2 + 20 + Math.sin(now/300)*5);
+    if (past.length) g.fillText('Pichhle score: ' + past.join(', '), W/2, H/2 + 60);
   }
 }
 requestAnimationFrame(frame);
@@ -145,8 +191,12 @@ async function roomId(pass) {
 $('enter').onclick = async () => {
   const pass = $('code').value;
   if (pass.length < 8) return alert('Passcode kam se kam 8 akshar ka rakho');
+  $('code').value = '';
+  if (MERA_CODE === 'yahan-apna-code') return alert('Pehle file me apna code likho');
+  if (pass !== MERA_CODE) return alert('Galat code');
+  const id = await roomId(pass);
   show('chat');
-  start(await roomId(pass), 'a');
+  start(id, 'a');
 };
 
 function start(room, me) {
