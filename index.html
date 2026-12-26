@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space Rider</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;background:#1b1e4b;color:#fff;font:16px system-ui,sans-serif}
+section{display:flex;flex-direction:column;height:100%;padding:12px;gap:10px}
+[hidden]{display:none!important}
+button,input{font:inherit;border:0;border-radius:10px;padding:12px}
+button{background:#ffd23f;color:#1b1e4b;font-weight:600}
+input{flex:1;min-width:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#game{position:relative;padding:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#cv{width:100%;height:100%;display:block}
+#moon{position:absolute;right:16px;top:16px;font-size:40px}
+#log{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
+#log p{margin:0;padding:8px 12px;border-radius:12px;background:#3a3f85;align-self:flex-start;max-width:80%;overflow-wrap:anywhere}
+#log p.me{background:#ffd23f;color:#1b1e4b;align-self:flex-end}
+#videos{position:relative;height:45%}
+#remote{width:100%;height:100%;background:#000;border-radius:12px}
+#local{position:absolute;right:8px;bottom:8px;width:28%;border-radius:8px}
+</style>
+</head>
+<body>
+<section id="game">
+  <canvas id="cv"></canvas>
+  <div id="moon">🌙</div>
+</section>
+
+<section id="lock" hidden>
+  <h2>Passcode daalo</h2>
+  <input id="code" type="password" style="flex:none" placeholder="Kam se kam 8 akshar">
+  <button id="enter">Kholo</button>
+  <button class="back">Game par wapas</button>
+</section>
+
+<section id="chat" hidden>
+  <div class="row">
+    <span id="status" style="flex:1">Connect ho raha hai…</span>
+    <button id="audio">📞</button><button id="video">📹</button><button class="back">✖</button>
+  </div>
+  <div id="videos" hidden>
+    <video id="remote" autoplay playsinline></video>
+    <video id="local" autoplay playsinline muted></video>
+  </div>
+  <div class="row" id="controls" hidden><button id="mute">🎤 Mute</button><button id="end">Call kaato</button></div>
+  <div id="log"></div>
+  <div class="row"><input id="msg" placeholder="Message likho"><button id="send">Bhejo</button></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
+let peer, conn, call, stream, other, timer, score = 0;
+
+const cv = $('cv'), g = cv.getContext('2d');
+let W, H, ship, items, sparks, sky, on = false, last = 0, spawn = 0, best = 0;
+try { best = +localStorage.getItem('best') || 0; } catch {}
+function resize() {
+  W = cv.width = innerWidth; H = cv.height = innerHeight;
+  sky = Array.from({length:70}, () => ({x:Math.random()*W, y:Math.random()*H, v:20+Math.random()*90}));
+  ship = {x:W/2, to:W/2};
+}
+addEventListener('resize', () => { if (!$('game').hidden) resize(); });
+resize(); items = []; sparks = [];
+cv.onpointerdown = e => {
+  if (!on) { on = true; score = 0; items = []; spawn = 0; }
+  ship.to = e.clientX;
+};
+cv.onpointermove = e => ship.to = e.clientX;
+function emoji(t, x, y, size, angle = 0) {
+  g.save(); g.translate(x, y); g.rotate(angle);
+  g.font = size + 'px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#fff'; g.fillText(t, 0, 0); g.restore();
+}
+function burst(x, y, color) {
+  for (let i = 0; i < 18; i++) sparks.push({x, y, vx:Math.random()*300-150, vy:Math.random()*300-150, life:1, color});
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  if ($('game').hidden) return;
+  g.fillStyle = '#0f1238'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#aab4ff';
+  for (const s of sky) { s.y = (s.y + s.v*dt) % H; g.fillRect(s.x, s.y, 2, s.v/25); }
+  const sy = H - 100;
+  ship.x += (ship.to - ship.x) * Math.min(dt*12, 1);
+  if (on) {
+    spawn -= dt;
+    if (spawn <= 0) {
+      spawn = Math.max(.25, .7 - score*.008);
+      items.push({x:30+Math.random()*(W-60), y:-40, rock:Math.random() < .65, a:0});
+    }
+    for (const it of items) {
+      it.y += (220 + score*5)*dt; it.a += dt*3;
+      if (Math.hypot(it.x-ship.x, it.y-sy) < 40) {
+        it.gone = true; burst(it.x, it.y, it.rock ? '#ff6b4a' : '#ffd23f');
+        if (it.rock) { on = false; best = Math.max(best, score); try { localStorage.setItem('best', best); } catch {} }
+        else score++;
+      }
+      emoji(it.rock ? '🪨' : '⭐', it.x, it.y, 36, it.a);
+    }
+    items = items.filter(it => !it.gone && it.y < H+40);
+    emoji('🔥', ship.x, sy + 34 + Math.sin(now/50)*3, 22, Math.PI);
+  }
+  emoji('🚀', ship.x, sy, 52, -Math.PI/4);
+  for (const p of sparks) {
+    p.x += p.vx*dt; p.y += p.vy*dt; p.life -= dt*1.5;
+    g.globalAlpha = Math.max(p.life, 0); g.fillStyle = p.color; g.fillRect(p.x, p.y, 5, 5);
+  }
+  g.globalAlpha = 1; sparks = sparks.filter(p => p.life > 0);
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 20px system-ui';
+  g.fillText('Score ' + score + '   Best ' + Math.max(best, score), 16, 36);
+  if (!on) {
+    g.textAlign = 'center'; g.font = 'bold 32px system-ui';
+    g.fillText('Space Rider', W/2, H/2 - 20);
+    g.font = '18px system-ui'; g.fillText('Khelne ke liye tap karo', W/2, H/2 + 20 + Math.sin(now/300)*5);
+  }
+}
+requestAnimationFrame(frame);
+
+// Chhupa darwaza: chaand ko 2 second dabaye rakho
+let hold;
+$('moon').onpointerdown = () => hold = setTimeout(() => { on = false; show('lock'); }, 2000);
+$('moon').onpointerup = $('moon').onpointerleave = $('moon').onpointercancel = () => clearTimeout(hold);
+$('moon').oncontextmenu = e => e.preventDefault();
+// App se bahar jaate hi wapas game
+document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden) location.reload(); });
+document.querySelectorAll('.back').forEach(b => b.onclick = () => location.reload());
+
+// Passcode code me save nahi hota: usi se ek chhupa room ID banta hai
+async function roomId(pass) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:enc.encode('star-tap-room'), iterations:200000, hash:'SHA-256'}, key, 128);
+  return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2,'0')).join('');
+}
+
+$('enter').onclick = async () => {
+  const pass = $('code').value;
+  if (pass.length < 8) return alert('Passcode kam se kam 8 akshar ka rakho');
+  show('chat');
+  start(await roomId(pass), 'a');
+};
+
+function start(room, me) {
+  other = room + (me === 'a' ? 'b' : 'a');
+  peer = new Peer(room + me);
+  peer.on('open', () => {
+    connect();
+    timer = setInterval(() => { if (!conn?.open) connect(); }, 5000);
+  });
+  peer.on('connection', c => wire(c));
+  peer.on('call', async incoming => {
+    if (incoming.peer !== other || !confirm('Call aa rahi hai. Uthani hai?')) return incoming.close();
+    const video = incoming.metadata?.video;
+    if (!await media(video)) return incoming.close();
+    incoming.answer(stream);
+    handle(incoming);
+  });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') {
+      peer.destroy();
+      if (me === 'a') start(room, 'b');
+      else $('status').textContent = 'Dono jagah pehle se bhari hain';
+    } else if (e.type !== 'peer-unavailable') $('status').textContent = 'Network dikkat: ' + e.type;
+  });
+}
+
+function connect() {
+  $('status').textContent = 'Saathi ka intezaar…';
+  wire(peer.connect(other, {reliable:true}));
+}
+function wire(c) {
+  if (c.peer !== other) return c.close();
+  c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; });
+  c.on('data', text => add(String(text), false));
+  c.on('close', () => { if (c === conn) { conn = null; $('status').textContent = 'Offline'; } });
+}
+function add(text, mine) {
+  const p = document.createElement('p');
+  p.textContent = text;
+  if (mine) p.className = 'me';
+  $('log').append(p);
+  p.scrollIntoView();
+}
+function send() {
+  const text = $('msg').value.trim();
+  if (!text) return;
+  if (!conn?.open) return alert('Saathi abhi online nahi hai');
+  conn.send(text); add(text, true); $('msg').value = '';
+}
+$('send').onclick = send;
+$('msg').onkeydown = e => { if (e.key === 'Enter') send(); };
+
+async function media(video) {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio:true, video});
+  } catch { alert('Mic/camera ki permission do'); return false; }
+  $('local').srcObject = stream;
+  $('videos').hidden = false;
+  $('videos').style.height = video ? '45%' : '0';
+  $('videos').style.overflow = 'hidden';
+  $('controls').hidden = false;
+  $('mute').textContent = '🎤 Mute';
+  return true;
+}
+function handle(c) {
+  call = c;
+  c.on('stream', s => $('remote').srcObject = s);
+  c.on('close', hangup);
+}
+async function dial(video) {
+  if (call || !conn?.open) return alert('Saathi online nahi hai ya call chal rahi hai');
+  if (await media(video)) handle(peer.call(other, stream, {metadata:{video}}));
+}
+function hangup() {
+  const c = call; call = null; c?.close();
+  stream?.getTracks().forEach(t => t.stop());
+  $('videos').hidden = $('controls').hidden = true;
+}
+$('audio').onclick = () => dial(false);
+$('video').onclick = () => dial(true);
+$('end').onclick = hangup;
+$('mute').onclick = () => {
+  const track = stream.getAudioTracks()[0];
+  track.enabled = !track.enabled;
+  $('mute').textContent = track.enabled ? '🎤 Mute' : '🔇 Unmute';
+};
+</script>
+</body>
+</html>
