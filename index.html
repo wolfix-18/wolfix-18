@@ -49,6 +49,7 @@ input{flex:1;min-width:0}
 #log p.me{border-left-color:#f23c57}
 #log p::before{content:'FRIEND';display:block;font-size:12px;font-weight:700;color:#0eadff}
 #log p.me::before{content:'ME';color:#f23c57}
+#log p.me::after{content:attr(data-state);display:block;font-size:11px;color:#888}
 </style>
 </head>
 <body>
@@ -80,9 +81,9 @@ input{flex:1;min-width:0}
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-// ===== APNA CODE YAHAN LIKHO (kam se kam 8 akshar) ===== 
+// ===== WRITE YOUR CODE HERE (at least 8 characters) =====
 const MERA_CODE = 'minkupinku';
-// Alert ke liye ek ajeeb sa naam (khali = alert band), jaise 'sr-bonus-84hd72kq'
+// Alert topic: a random name (empty = alerts off), e.g. 'sr-bonus-84hd72kq'
 const PING_TOPIC = '';
 // =======================================================
 const $ = id => document.getElementById(id);
@@ -184,19 +185,19 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-// Chhupa darwaza: chaand ko 2 second dabaye rakho
+// Hidden door: hold the moon for 2 seconds
 let hold;
 $('moon').onpointerdown = () => hold = setTimeout(() => { on = false; show('lock'); }, 2000);
 $('moon').onpointerup = $('moon').onpointerleave = $('moon').onpointercancel = () => clearTimeout(hold);
 $('moon').oncontextmenu = e => e.preventDefault();
-// App se bahar jaate hi wapas game
+// Leaving the app returns to the game
 document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden && !picking) leave(); });
-// Bahar aate hi connection band, dono taraf chat saaf
+// On exit, close the connection and clear the chat
 function leave() { conn?.close(); peer?.destroy(); $('log').textContent = ''; setTimeout(() => location.reload(), 300); }
 document.querySelectorAll('.back').forEach(b => b.onclick = leave);
 addEventListener('popstate', leave);
 
-// Passcode code me save nahi hota: usi se ek chhupa room ID banta hai
+// A private room ID is derived from the code
 async function roomId(pass) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
@@ -208,7 +209,7 @@ $('enter').onclick = async () => {
   const pass = $('code').value;
   if (pass.length < 8) return alert('Code must be at least 8 characters');
   $('code').value = '';
-  if (MERA_CODE === 'yahan-apna-code') return alert('Set your code in the file first');
+  if (MERA_CODE === 'your-code-here') return alert('Set your code in the file first');
   if (pass !== MERA_CODE) return alert('Wrong code');
   const id = await roomId(pass);
   show('chat');
@@ -247,9 +248,9 @@ function connect() {
 }
 function wire(c) {
   if (c.peer !== other) return c.close();
-  c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; });
-  c.on('data', text => add(text, false));
-  c.on('close', () => { if (c === conn) { conn = null; $('log').textContent = ''; $('status').textContent = 'Friend left'; } });
+  c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; flush(); });
+  c.on('data', receive);
+  c.on('close', () => { if (c === conn) { conn = null; document.querySelectorAll('#log p.seen').forEach(p => p.remove()); $('status').textContent = 'Friend left'; } });
 }
 function add(text, mine) {
   const p = document.createElement('p');
@@ -266,12 +267,35 @@ function add(text, mine) {
   if (mine) p.className = 'me';
   $('log').append(p);
   p.scrollIntoView();
+  return p;
+}
+const pending = new Map(), got = new Set();
+function queue(body) {
+  const id = crypto.randomUUID(), p = add(body, true);
+  p.dataset.state = '⏳ Waiting';
+  pending.set(id, {body, p});
+  flush(id);
+}
+function flush(only) {
+  if (!conn?.open) return;
+  for (const [id, m] of pending) {
+    if (only && id !== only) continue;
+    conn.send({id, body:m.body}); m.p.dataset.state = '✓ Sent';
+  }
+}
+function receive(d) {
+  if (d.ack) {
+    const m = pending.get(d.ack);
+    if (m) { m.p.dataset.state = '✓✓ Seen'; m.p.classList.add('seen'); pending.delete(d.ack); }
+    return;
+  }
+  if (!got.has(d.id)) { got.add(d.id); add(d.body, false); }
+  conn?.send({ack:d.id});
 }
 function send() {
   const text = $('msg').value.trim();
   if (!text) return;
-  if (!conn?.open) return alert('Friend is not online');
-  conn.send(text); add(text, true); $('msg').value = '';
+  queue(text); $('msg').value = '';
 }
 $('send').onclick = send;
 let picking = false;
@@ -280,9 +304,8 @@ $('file').onchange = async () => {
   const f = $('file').files[0]; $('file').value = '';
   if (!f) return;
   if (f.size > 25e6) return alert('File is too big (max 25 MB)');
-  if (!conn?.open) return alert('Friend is not online');
   const item = {name:f.name, type:f.type, buf:await f.arrayBuffer()};
-  conn.send(item); add(item, true);
+  queue(item);
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) picking = false; });
 $('msg').onkeydown = e => { if (e.key === 'Enter') send(); };
