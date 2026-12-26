@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Space Rider</title>
+<title>GK Study</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <style>
@@ -50,12 +50,24 @@ input{flex:1;min-width:0}
 #log p::before{content:'FRIEND';display:block;font-size:12px;font-weight:700;color:#0eadff}
 #log p.me::before{content:'ME';color:#f23c57}
 #log p.me::after{content:attr(data-state);display:block;font-size:11px;color:#888}
+#game{padding:16px;overflow:auto;touch-action:auto}
+#moon{position:static;font-size:32px}
+#tabs button{flex:1;background:#3a3f85;color:#fff}
+#tabs button.sel{background:#ffd23f;color:#1b1e4b}
+#opts{display:flex;flex-direction:column;gap:10px}
+#opts button{background:#fff;text-align:left}
+#opts button.good{background:#3ddc84}
+#opts button.bad{background:#ff7b7b}
 </style>
 </head>
 <body>
 <section id="game">
-  <canvas id="cv"></canvas>
-  <div id="moon">🌙</div>
+  <div class="row" style="flex-wrap:nowrap"><h2 style="flex:1;margin:0">GK Study</h2><div id="moon">📘</div></div>
+  <div class="row" id="tabs"><button data-t="0">India GK</button><button data-t="1">Rajasthan GK</button></div>
+  <p id="info"></p>
+  <h3 id="q"></h3>
+  <div id="opts"></div>
+  <button id="next">Next question</button>
 </section>
 
 <section id="lock" hidden>
@@ -86,110 +98,42 @@ const MERA_CODE = 'minkupinku';
 // Alert topic: a random name (empty = alerts off), e.g. 'sr-bonus-84hd72kq'
 const PING_TOPIC = 'gupsup';
 // Firebase Realtime Database URL, e.g. 'https://xxxx.firebasedatabase.app'
-const DB_URL = 'https://speed-rider-e05a2-default-rtdb.asia-southeast1.firebasedatabase.app/';
+const DB_URL = '';
 // =======================================================
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
 let peer, conn, call, stream, other, timer, score = 0;
 
-const cv = $('cv'), g = cv.getContext('2d');
-let W, H, ship, items, sparks, sky, on = false, last = 0, spawn = 0, best = 0;
-try { best = +localStorage.getItem('best') || 0; } catch {}
-function resize() {
-  W = cv.width = innerWidth; H = cv.height = innerHeight;
-  sky = Array.from({length:70}, () => ({x:Math.random()*W, y:Math.random()*H, v:20+Math.random()*90}));
-  ship = {x:W/2, to:W/2};
-}
-addEventListener('resize', () => { if (!$('game').hidden) resize(); });
-resize(); items = []; sparks = [];
-let combo = 0, past = [];
-try { past = JSON.parse(localStorage.getItem('past')) || []; } catch {}
-let lives = 3, safe = 0, level = 1, banner = 0, ac;
-function beep(f, d = .12) {
-  if (!ac) return;
-  const o = ac.createOscillator(), v = ac.createGain();
-  o.frequency.value = f; v.gain.value = .08; o.connect(v); v.connect(ac.destination);
-  o.start(); o.stop(ac.currentTime + d);
-}
-cv.onpointerdown = e => {
-  ac ||= new AudioContext(); ac.resume();
-  if (!on) { on = true; score = 0; items = []; spawn = 0; lives = 3; combo = 0; safe = 0; level = 1; banner = 0; }
-  ship.to = e.clientX;
-};
-cv.onpointermove = e => ship.to = e.clientX;
-function emoji(t, x, y, size, angle = 0) {
-  g.save(); g.translate(x, y); g.rotate(angle);
-  g.font = size + 'px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#fff'; g.fillText(t, 0, 0); g.restore();
-}
-function burst(x, y, color) {
-  for (let i = 0; i < 18; i++) sparks.push({x, y, vx:Math.random()*300-150, vy:Math.random()*300-150, life:1, color});
-}
-function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min((now - last) / 1000, .05); last = now;
-  if ($('game').hidden) return;
-  g.fillStyle = ['#0f1238','#2a0f38','#0f3830','#38180f'][(level-1) % 4]; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#aab4ff';
-  for (const s of sky) { s.y = (s.y + s.v*dt) % H; g.fillRect(s.x, s.y, 2, s.v/25); }
-  const sy = H - 100;
-  ship.x += (ship.to - ship.x) * Math.min(dt*12, 1);
-  if (on) {
-    spawn -= dt;
-    if (spawn <= 0) {
-      spawn = Math.max(.25, .7 - score*.008);
-      items.push({x:30+Math.random()*(W-60), y:-40, rock:Math.random() < .65, shield:Math.random() < .06, a:0});
-    }
-    for (const it of items) {
-      it.y += (220 + Math.min(score,80)*5)*dt; it.a += dt*3;
-      if (level > 1 && it.rock && it.a > 0) it.x += Math.sin(it.a*2) * 90*dt;
-      if (Math.hypot(it.x-ship.x, it.y-sy) < 40) {
-        it.gone = true;
-        burst(it.x, it.y, it.shield ? '#4ad8ff' : it.rock ? '#ff6b4a' : '#ffd23f');
-        if (it.shield) { safe = 5; beep(600, .3); }
-        else if (!it.rock) {
-          const before = score; score += 1 + Math.floor(++combo / 5); beep(880 + combo*20);
-          if (Math.floor(score/10) > Math.floor(before/10)) { level++; banner = 1.5; beep(1200, .3); }
-        } else if (safe <= 0) {
-          lives--; combo = 0; safe = 1.5; beep(120, .3); navigator.vibrate?.(200);
-          if (!lives) { on = false; best = Math.max(best, score); try { localStorage.setItem('best', best); past = [score, ...past].slice(0,5); localStorage.setItem('past', JSON.stringify(past)); } catch {} }
-        }
-      }
-      emoji(it.shield ? '🛡️' : it.rock ? (level > 1 ? '👾' : '🪨') : '⭐', it.x, it.y, 36, it.shield || (it.rock && level > 1) ? 0 : it.a);
-    }
-    items = items.filter(it => !it.gone && it.y < H+40);
-    emoji('🔥', ship.x, sy + 34 + Math.sin(now/50)*3, 22, Math.PI);
-  }
-  safe -= dt; banner -= dt;
-  if (on && safe > 0) {
-    g.strokeStyle = '#4ad8ff'; g.lineWidth = 3;
-    g.beginPath(); g.arc(ship.x, sy, 40 + Math.sin(now/100)*3, 0, 7); g.stroke();
-  }
-  emoji('🚀', ship.x, sy, 52, -Math.PI/4);
-  for (const p of sparks) {
-    p.x += p.vx*dt; p.y += p.vy*dt; p.life -= dt*1.5;
-    g.globalAlpha = Math.max(p.life, 0); g.fillStyle = p.color; g.fillRect(p.x, p.y, 5, 5);
-  }
-  g.globalAlpha = 1; sparks = sparks.filter(p => p.life > 0);
-  g.fillStyle = '#fff'; g.textAlign = 'left'; g.font = 'bold 20px system-ui';
-  g.fillText('Score ' + score + '   Best ' + Math.max(best, score), 16, 36);
-  if (on) g.fillText('❤️'.repeat(lives) + '  Level ' + level + (combo > 4 ? '  🔥x' + (1 + Math.floor(combo/5)) : ''), 16, 66);
-  if (on && banner > 0) {
-    g.textAlign = 'center'; g.font = 'bold 40px system-ui';
-    g.fillText('Level ' + level + '!', W/2, H/3);
-  }
-  if (!on) {
-    g.textAlign = 'center'; g.font = 'bold 32px system-ui';
-    g.fillText('Space Rider', W/2, H/2 - 20);
-    g.font = '18px system-ui'; g.fillText('Tap to play', W/2, H/2 + 20 + Math.sin(now/300)*5);
-    if (past.length) g.fillText('Recent scores: ' + past.join(', '), W/2, H/2 + 60);
+// Each item: question, correct answer, three wrong answers
+const GK = [[['भारत की राजधानी क्या है?', 'नई दिल्ली', 'मुंबई', 'कोलकाता', 'चेन्नई'], ['भारत का संविधान कब लागू हुआ?', '26 जनवरी 1950', '15 अगस्त 1947', '26 नवंबर 1949', '2 अक्टूबर 1950'], ['भारत के पहले राष्ट्रपति कौन थे?', 'राजेंद्र प्रसाद', 'जवाहरलाल नेहरू', 'एस. राधाकृष्णन', 'बी. आर. अंबेडकर'], ['भारत के पहले प्रधानमंत्री कौन थे?', 'जवाहरलाल नेहरू', 'सरदार पटेल', 'लाल बहादुर शास्त्री', 'राजेंद्र प्रसाद'], ['संविधान की प्रारूप समिति के अध्यक्ष कौन थे?', 'बी. आर. अंबेडकर', 'राजेंद्र प्रसाद', 'जवाहरलाल नेहरू', 'सरदार पटेल'], ['भारत का राष्ट्रीय पशु कौन सा है?', 'बाघ', 'शेर', 'हाथी', 'तेंदुआ'], ['भारत का राष्ट्रीय पक्षी कौन सा है?', 'मोर', 'तोता', 'हंस', 'चील'], ['क्षेत्रफल में भारत का सबसे बड़ा राज्य कौन सा है?', 'राजस्थान', 'मध्य प्रदेश', 'महाराष्ट्र', 'उत्तर प्रदेश'], ['क्षेत्रफल में भारत का सबसे छोटा राज्य कौन सा है?', 'गोवा', 'सिक्किम', 'त्रिपुरा', 'नागालैंड'], ['भारत की पहली महिला प्रधानमंत्री कौन थीं?', 'इंदिरा गांधी', 'सरोजिनी नायडू', 'प्रतिभा पाटिल', 'सुषमा स्वराज'], ['इसरो का मुख्यालय कहाँ है?', 'बेंगलुरु', 'हैदराबाद', 'नई दिल्ली', 'श्रीहरिकोटा'], ['चंद्रयान-3 चंद्रमा पर किस वर्ष उतरा?', '2023', '2019', '2021', '2024']], [['राजस्थान की राजधानी क्या है?', 'जयपुर', 'जोधपुर', 'उदयपुर', 'अजमेर'], ['राजस्थान दिवस कब मनाया जाता है?', '30 मार्च', '1 नवंबर', '26 जनवरी', '1 मई'], ['राजस्थान की सबसे ऊँची चोटी कौन सी है?', 'गुरु शिखर', 'सेर', 'जरगा', 'तारागढ़'], ['राजस्थान का राज्य पक्षी कौन सा है?', 'गोडावण', 'मोर', 'सारस', 'तोता'], ['राजस्थान का राज्य वृक्ष कौन सा है?', 'खेजड़ी', 'नीम', 'बरगद', 'पीपल'], ['राजस्थान का राज्य पुष्प कौन सा है?', 'रोहिड़ा', 'कमल', 'गेंदा', 'गुलाब'], ['क्षेत्रफल में राजस्थान का सबसे बड़ा जिला कौन सा है?', 'जैसलमेर', 'बाड़मेर', 'बीकानेर', 'जोधपुर'], ['इनमें से राजस्थान की बारहमासी नदी कौन सी है?', 'चंबल', 'लूणी', 'बनास', 'साबी'], ['राजस्थान की सबसे बड़ी खारे पानी की झील कौन सी है?', 'सांभर', 'पचपदरा', 'डीडवाना', 'लूणकरणसर'], ['केवलादेव राष्ट्रीय उद्यान किस जिले में है?', 'भरतपुर', 'अलवर', 'कोटा', 'सवाई माधोपुर'], ['हवा महल किसने बनवाया?', 'सवाई प्रताप सिंह', 'सवाई जय सिंह द्वितीय', 'मान सिंह प्रथम', 'सवाई राम सिंह'], ['राजस्थान के पहले मुख्यमंत्री कौन थे?', 'हीरालाल शास्त्री', 'मोहनलाल सुखाड़िया', 'जयनारायण व्यास', 'टीकाराम पालीवाल']]];
+let tab = 0, at = [0, 0], right = 0, total = 0;
+function ask() {
+  const [q, ...answers] = GK[tab][at[tab] % GK[tab].length];
+  $('q').textContent = q;
+  $('info').textContent = 'Question ' + (at[tab] % GK[tab].length + 1) + ' of ' + GK[tab].length + '  •  Score ' + right + '/' + total;
+  document.querySelectorAll('#tabs button').forEach(b => b.className = +b.dataset.t === tab ? 'sel' : '');
+  $('opts').textContent = '';
+  let done = false;
+  for (const a of [...answers].sort(() => Math.random() - .5)) {
+    const b = document.createElement('button');
+    b.textContent = a;
+    b.onclick = () => {
+      if (done) return;
+      done = true; total++; if (a === answers[0]) right++;
+      for (const o of $('opts').children) if (o.textContent === answers[0]) o.className = 'good';
+      if (a !== answers[0]) b.className = 'bad';
+      $('info').textContent = (a === answers[0] ? '✅ Correct!' : '❌ Wrong') + '  •  Score ' + right + '/' + total;
+    };
+    $('opts').append(b);
   }
 }
-requestAnimationFrame(frame);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = +b.dataset.t; ask(); });
+$('next').onclick = () => { at[tab]++; ask(); };
+ask();
 
 // Hidden door: hold the moon for 2 seconds
 let hold;
-$('moon').onpointerdown = () => hold = setTimeout(() => { on = false; show('lock'); }, 2000);
+$('moon').onpointerdown = () => hold = setTimeout(() => { show('lock'); }, 2000);
 $('moon').onpointerup = $('moon').onpointerleave = $('moon').onpointercancel = () => clearTimeout(hold);
 $('moon').oncontextmenu = e => e.preventDefault();
 // Leaving the app returns to the game
@@ -217,7 +161,7 @@ $('enter').onclick = async () => {
   show('chat');
   history.pushState(null, '');
   listen(id, pass);
-  if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=Space+Rider', {method:'POST', body:'🚀 Your daily bonus is ready!'}).catch(() => {});
+  if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', body:'📘 Your daily quiz is ready!'}).catch(() => {});
   start(id, 'a');
 };
 
@@ -336,7 +280,7 @@ async function queue(body) {
   try {
     await save(id, {from:me, ...await seal(body)});
     if (p.dataset.state !== '✓✓ Seen') p.dataset.state = '✓ Sent';
-    if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=Space+Rider', {method:'POST', body:'🚀 A new reward is waiting!'}).catch(() => {});
+    if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', body:'📘 A new question set is waiting!'}).catch(() => {});
   } catch { p.dataset.state = '⚠ Not sent'; }
 }
 function send() {
