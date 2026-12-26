@@ -82,7 +82,7 @@ input{flex:1;min-width:0}
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 // ===== WRITE YOUR CODE HERE (at least 8 characters) =====
-const MERA_CODE = 'minkupinku';
+const MERA_CODE = 'your-code-here';
 // Alert topic: a random name (empty = alerts off), e.g. 'sr-bonus-84hd72kq'
 const PING_TOPIC = '';
 // =======================================================
@@ -214,6 +214,7 @@ $('enter').onclick = async () => {
   const id = await roomId(pass);
   show('chat');
   history.pushState(null, '');
+  restore();
   if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=Space+Rider', {method:'POST', body:'🚀 Your daily bonus is ready!'}).catch(() => {});
   start(id, 'a');
 };
@@ -270,11 +271,30 @@ function add(text, mine) {
   return p;
 }
 const pending = new Map(), got = new Set();
-function queue(body) {
-  const id = crypto.randomUUID(), p = add(body, true);
+// Unseen messages stay saved on this phone until the friend sees them
+const db = new Promise(done => {
+  const q = indexedDB.open('sr', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('p');
+  q.onsuccess = () => done(q.result);
+});
+const store = async () => (await db).transaction('p', 'readwrite').objectStore('p');
+async function restore() {
+  const q = (await store()).getAll();
+  q.onsuccess = () => {
+    for (const {id, body} of q.result.sort((a, b) => a.t - b.t)) show1(id, body);
+    flush();
+  };
+}
+function show1(id, body) {
+  const p = add(body, true);
   p.dataset.state = '⏳ Waiting';
   pending.set(id, {body, p});
+}
+async function queue(body) {
+  const id = crypto.randomUUID();
+  show1(id, body);
   flush(id);
+  (await store()).put({id, body, t:Date.now()}, id);
 }
 function flush(only) {
   if (!conn?.open) return;
@@ -286,7 +306,7 @@ function flush(only) {
 function receive(d) {
   if (d.ack) {
     const m = pending.get(d.ack);
-    if (m) { m.p.dataset.state = '✓✓ Seen'; m.p.classList.add('seen'); pending.delete(d.ack); }
+    if (m) { m.p.dataset.state = '✓✓ Seen'; m.p.classList.add('seen'); pending.delete(d.ack); store().then(o => o.delete(d.ack)); }
     return;
   }
   if (!got.has(d.id)) { got.add(d.id); add(d.body, false); }
@@ -312,7 +332,8 @@ $('msg').onkeydown = e => { if (e.key === 'Enter') send(); };
 
 async function media(video) {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({audio:true, video});
+    stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true},
+      video: video && {width:{ideal:480}, height:{ideal:360}, frameRate:{ideal:20, max:24}, facingMode:'user'}});
   } catch { alert('Please allow mic/camera'); return false; }
   $('local').srcObject = stream;
   $('videos').hidden = false;
@@ -324,7 +345,18 @@ async function media(video) {
 }
 function handle(c) {
   call = c;
-  c.on('stream', s => $('remote').srcObject = s);
+  // Cap the video bitrate so weak networks do not freeze as much
+  c.peerConnection.addEventListener('connectionstatechange', () => {
+    if (c.peerConnection.connectionState !== 'connected') return;
+    for (const sender of c.peerConnection.getSenders()) {
+      if (sender.track?.kind !== 'video') continue;
+      const params = sender.getParameters();
+      if (!params.encodings?.length) continue;
+      params.encodings[0].maxBitrate = 400000;
+      sender.setParameters(params).catch(() => {});
+    }
+  });
+  c.on('stream', s => { $('remote').srcObject = s; $('remote').play().catch(() => {}); });
   c.on('close', hangup);
 }
 async function dial(video) {
