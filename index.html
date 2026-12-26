@@ -85,6 +85,8 @@ input{flex:1;min-width:0}
 const MERA_CODE = 'minkupinku';
 // Alert topic: a random name (empty = alerts off), e.g. 'sr-bonus-84hd72kq'
 const PING_TOPIC = 'gupsup';
+// Firebase Realtime Database URL, e.g. 'https://xxxx.firebasedatabase.app'
+const DB_URL = 'https://speed-rider-e05a2-default-rtdb.asia-southeast1.firebasedatabase.app/';
 // =======================================================
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
@@ -214,7 +216,7 @@ $('enter').onclick = async () => {
   const id = await roomId(pass);
   show('chat');
   history.pushState(null, '');
-  restore();
+  listen(id, pass);
   if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=Space+Rider', {method:'POST', body:'🚀 Your daily bonus is ready!'}).catch(() => {});
   start(id, 'a');
 };
@@ -249,8 +251,8 @@ function connect() {
 }
 function wire(c) {
   if (c.peer !== other) return c.close();
-  c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; flush(); });
-  c.on('data', receive);
+  c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; });
+  
   c.on('close', () => { if (c === conn) { conn = null; document.querySelectorAll('#log p.seen').forEach(p => p.remove()); $('status').textContent = 'Friend left'; } });
 }
 function add(text, mine) {
@@ -270,47 +272,72 @@ function add(text, mine) {
   p.scrollIntoView();
   return p;
 }
-const pending = new Map(), got = new Set();
-// Unseen messages stay saved on this phone until the friend sees them
-const db = new Promise(done => {
-  const q = indexedDB.open('sr', 1);
-  q.onupgradeneeded = () => q.result.createObjectStore('p');
-  q.onsuccess = () => done(q.result);
-});
-const store = async () => (await db).transaction('p', 'readwrite').objectStore('p');
-async function restore() {
-  const q = (await store()).getAll();
-  q.onsuccess = () => {
-    for (const {id, body} of q.result.sort((a, b) => a.t - b.t)) show1(id, body);
-    flush();
-  };
+// Messages wait in Firebase (encrypted) until the friend sees them
+const bubbles = new Map();
+let base, key, me;
+try { me = localStorage.getItem('me') || crypto.randomUUID(); localStorage.setItem('me', me); } catch { me = crypto.randomUUID(); }
+const toB64 = u => { let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(t); };
+const fromB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const url = id => base + '/' + id + '.json';
+const save = (id, value) => fetch(url(id), {method:'PUT', body:JSON.stringify(value)}).then(r => { if (!r.ok) throw Error(); });
+async function seal(body) {
+  const plain = typeof body === 'string' ? {text:body} : {name:body.name, type:body.type, file:toB64(new Uint8Array(body.buf))};
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({name:'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(plain)));
+  return {iv:toB64(iv), data:toB64(new Uint8Array(data))};
 }
-function show1(id, body) {
-  const p = add(body, true);
-  p.dataset.state = '⏳ Waiting';
-  pending.set(id, {body, p});
+async function unseal(m) {
+  const raw = await crypto.subtle.decrypt({name:'AES-GCM', iv:fromB64(m.iv)}, key, fromB64(m.data));
+  const p = JSON.parse(new TextDecoder().decode(raw));
+  return p.file ? {name:p.name, type:p.type, buf:fromB64(p.file)} : p.text;
+}
+function mine(id, body) {
+  const p = add(body, true); p.dataset.state = '⏳ Sending'; bubbles.set(id, p); return p;
+}
+async function handle_msg(id, m) {
+  if (!m) return;
+  if (m.from === me) {
+    if (m.seen) {
+      const p = bubbles.get(id) || mine(id, 'Your message was opened');
+      p.dataset.state = '✓✓ Seen'; p.classList.add('seen');
+      fetch(url(id), {method:'DELETE'});
+    } else if (!bubbles.has(id)) {
+      bubbles.set(id, null);
+      mine(id, await unseal(m)).dataset.state = '✓ Sent';
+    }
+  } else if (!m.seen && !bubbles.has(id) && !document.hidden) {
+    bubbles.set(id, null);
+    add(await unseal(m), false);
+    save(id, {from:m.from, seen:true});
+  }
+}
+async function listen(room, pass) {
+  if (!DB_URL) return alert('Set DB_URL in the file first');
+  base = DB_URL.replace(/\/$/, '') + '/rooms/' + room;
+  const enc = new TextEncoder();
+  const raw = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+  key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode('star-tap-msg'), iterations:200000, hash:'SHA-256'}, raw, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  const stream = new EventSource(base + '.json');
+  const update = e => {
+    const {path, data} = JSON.parse(e.data);
+    const parts = path.split('/').filter(Boolean);
+    if (parts.length === 1) handle_msg(parts[0], data);
+    else if (!parts.length && data) {
+      // Push-style ids are time based, so sorting keeps the order
+      for (const id of Object.keys(data).sort()) handle_msg(id, data[id]);
+    }
+  };
+  stream.addEventListener('put', update);
+  stream.addEventListener('patch', update);
 }
 async function queue(body) {
-  const id = crypto.randomUUID();
-  show1(id, body);
-  flush(id);
-  (await store()).put({id, body, t:Date.now()}, id);
-}
-function flush(only) {
-  if (!conn?.open) return;
-  for (const [id, m] of pending) {
-    if (only && id !== only) continue;
-    conn.send({id, body:m.body}); m.p.dataset.state = '✓ Sent';
-  }
-}
-function receive(d) {
-  if (d.ack) {
-    const m = pending.get(d.ack);
-    if (m) { m.p.dataset.state = '✓✓ Seen'; m.p.classList.add('seen'); pending.delete(d.ack); store().then(o => o.delete(d.ack)); }
-    return;
-  }
-  if (!got.has(d.id)) { got.add(d.id); add(d.body, false); }
-  conn?.send({ack:d.id});
+  if (!key) return alert('Database is not ready');
+  const id = Date.now() + '-' + crypto.randomUUID().slice(0, 8), p = mine(id, body);
+  try {
+    await save(id, {from:me, ...await seal(body)});
+    if (p.dataset.state !== '✓✓ Seen') p.dataset.state = '✓ Sent';
+    if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=Space+Rider', {method:'POST', body:'🚀 A new reward is waiting!'}).catch(() => {});
+  } catch { p.dataset.state = '⚠ Not sent'; }
 }
 function send() {
   const text = $('msg').value.trim();
@@ -323,7 +350,7 @@ $('attach').onclick = () => { picking = true; $('file').click(); };
 $('file').onchange = async () => {
   const f = $('file').files[0]; $('file').value = '';
   if (!f) return;
-  if (f.size > 25e6) return alert('File is too big (max 25 MB)');
+  if (f.size > 5e6) return alert('File is too big (max 5 MB)');
   const item = {name:f.name, type:f.type, buf:await f.arrayBuffer()};
   queue(item);
 };
