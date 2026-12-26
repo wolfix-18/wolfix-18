@@ -1,1 +1,15 @@
-{"name":"Space Rider","short_name":"Space Rider","start_url":"./","display":"standalone","background_color":"#1b1e4b","theme_color":"#1b1e4b","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{
+  "name": "GK Study",
+  "short_name": "GK Study",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1b1e4b",
+  "theme_color": "#1b1e4b",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
