@@ -92,43 +92,55 @@ input{flex:1;min-width:0}
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="config.js"></script>
 <script>
-// ===== WRITE YOUR CODE HERE (at least 8 characters) =====
-const MERA_CODE = 'minkupinku';
-// Alert topic: a random name (empty = alerts off), e.g. 'sr-bonus-84hd72kq'
-const PING_TOPIC = 'gupsup';
-// Firebase Realtime Database URL, e.g. 'https://xxxx.firebasedatabase.app'
-const DB_URL = 'https://console.firebase.google.com/project/speed-rider-e05a2/database/speed-rider-e05a2-default-rtdb/data/~2F';
-// =======================================================
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
 let peer, conn, call, stream, other, timer, score = 0;
 
 // Each item: question, correct answer, three wrong answers
 const GK = [[['भारत की राजधानी क्या है?', 'नई दिल्ली', 'मुंबई', 'कोलकाता', 'चेन्नई'], ['भारत का संविधान कब लागू हुआ?', '26 जनवरी 1950', '15 अगस्त 1947', '26 नवंबर 1949', '2 अक्टूबर 1950'], ['भारत के पहले राष्ट्रपति कौन थे?', 'राजेंद्र प्रसाद', 'जवाहरलाल नेहरू', 'एस. राधाकृष्णन', 'बी. आर. अंबेडकर'], ['भारत के पहले प्रधानमंत्री कौन थे?', 'जवाहरलाल नेहरू', 'सरदार पटेल', 'लाल बहादुर शास्त्री', 'राजेंद्र प्रसाद'], ['संविधान की प्रारूप समिति के अध्यक्ष कौन थे?', 'बी. आर. अंबेडकर', 'राजेंद्र प्रसाद', 'जवाहरलाल नेहरू', 'सरदार पटेल'], ['भारत का राष्ट्रीय पशु कौन सा है?', 'बाघ', 'शेर', 'हाथी', 'तेंदुआ'], ['भारत का राष्ट्रीय पक्षी कौन सा है?', 'मोर', 'तोता', 'हंस', 'चील'], ['क्षेत्रफल में भारत का सबसे बड़ा राज्य कौन सा है?', 'राजस्थान', 'मध्य प्रदेश', 'महाराष्ट्र', 'उत्तर प्रदेश'], ['क्षेत्रफल में भारत का सबसे छोटा राज्य कौन सा है?', 'गोवा', 'सिक्किम', 'त्रिपुरा', 'नागालैंड'], ['भारत की पहली महिला प्रधानमंत्री कौन थीं?', 'इंदिरा गांधी', 'सरोजिनी नायडू', 'प्रतिभा पाटिल', 'सुषमा स्वराज'], ['इसरो का मुख्यालय कहाँ है?', 'बेंगलुरु', 'हैदराबाद', 'नई दिल्ली', 'श्रीहरिकोटा'], ['चंद्रयान-3 चंद्रमा पर किस वर्ष उतरा?', '2023', '2019', '2021', '2024']], [['राजस्थान की राजधानी क्या है?', 'जयपुर', 'जोधपुर', 'उदयपुर', 'अजमेर'], ['राजस्थान दिवस कब मनाया जाता है?', '30 मार्च', '1 नवंबर', '26 जनवरी', '1 मई'], ['राजस्थान की सबसे ऊँची चोटी कौन सी है?', 'गुरु शिखर', 'सेर', 'जरगा', 'तारागढ़'], ['राजस्थान का राज्य पक्षी कौन सा है?', 'गोडावण', 'मोर', 'सारस', 'तोता'], ['राजस्थान का राज्य वृक्ष कौन सा है?', 'खेजड़ी', 'नीम', 'बरगद', 'पीपल'], ['राजस्थान का राज्य पुष्प कौन सा है?', 'रोहिड़ा', 'कमल', 'गेंदा', 'गुलाब'], ['क्षेत्रफल में राजस्थान का सबसे बड़ा जिला कौन सा है?', 'जैसलमेर', 'बाड़मेर', 'बीकानेर', 'जोधपुर'], ['इनमें से राजस्थान की बारहमासी नदी कौन सी है?', 'चंबल', 'लूणी', 'बनास', 'साबी'], ['राजस्थान की सबसे बड़ी खारे पानी की झील कौन सी है?', 'सांभर', 'पचपदरा', 'डीडवाना', 'लूणकरणसर'], ['केवलादेव राष्ट्रीय उद्यान किस जिले में है?', 'भरतपुर', 'अलवर', 'कोटा', 'सवाई माधोपुर'], ['हवा महल किसने बनवाया?', 'सवाई प्रताप सिंह', 'सवाई जय सिंह द्वितीय', 'मान सिंह प्रथम', 'सवाई राम सिंह'], ['राजस्थान के पहले मुख्यमंत्री कौन थे?', 'हीरालाल शास्त्री', 'मोहनलाल सुखाड़िया', 'जयनारायण व्यास', 'टीकाराम पालीवाल']]];
-let tab = 0, at = [0, 0], right = 0, total = 0;
+const EXTRA = [[['भारत का राष्ट्रगान किसने लिखा?', 'रवींद्रनाथ टैगोर', 'बंकिम चंद्र चटर्जी', 'मोहम्मद इकबाल', 'सुभद्रा कुमारी चौहान'], ['भारत का राष्ट्रीय पुष्प कौन सा है?', 'कमल', 'गुलाब', 'गेंदा', 'सूरजमुखी'], ['मौलिक कर्तव्य किस संशोधन से जोड़े गए?', '42वें', '44वें', '61वें', '73वें'], ['पंचायती राज को संवैधानिक दर्जा किस संशोधन से मिला?', '73वें', '42वें', '74वें', '86वें'], ['मतदान आयु 21 से 18 वर्ष किस संशोधन से हुई?', '61वें', '52वें', '44वें', '86वें'], ['भारतीय रिज़र्व बैंक की स्थापना कब हुई?', '1935', '1947', '1950', '1921'], ['जलियांवाला बाग हत्याकांड किस वर्ष हुआ?', '1919', '1920', '1930', '1942'], ['भारत छोड़ो आंदोलन कब शुरू हुआ?', '1942', '1930', '1920', '1945'], ['दांडी यात्रा किस वर्ष हुई?', '1930', '1919', '1942', '1922'], ['भारत में पहली यात्री रेल कब चली?', '1853', '1857', '1869', '1885'], ['लोकसभा के पहले अध्यक्ष कौन थे?', 'जी. वी. मावलंकर', 'एम. ए. अय्यंगार', 'हुकम सिंह', 'नीलम संजीव रेड्डी'], ['राज्यसभा के सदस्यों की अधिकतम संख्या कितनी है?', '250', '245', '238', '552']], [['राजस्थान की सबसे प्राचीन पर्वतमाला कौन सी है?', 'अरावली', 'विंध्याचल', 'सतपुड़ा', 'हिमालय'], ['हल्दीघाटी का युद्ध कब हुआ?', '1576', '1527', '1568', '1615'], ['महाराणा प्रताप का जन्म कहाँ हुआ?', 'कुंभलगढ़', 'चित्तौड़गढ़', 'उदयपुर', 'गोगुंदा'], ['चित्तौड़गढ़ का विजय स्तंभ किसने बनवाया?', 'राणा कुंभा', 'राणा सांगा', 'महाराणा प्रताप', 'बप्पा रावल'], ['मेहरानगढ़ किला कहाँ है?', 'जोधपुर', 'बीकानेर', 'जयपुर', 'जैसलमेर'], ['रणथंभौर राष्ट्रीय उद्यान किस जिले में है?', 'सवाई माधोपुर', 'कोटा', 'बूंदी', 'अलवर'], ['माउंट आबू किस जिले में है?', 'सिरोही', 'उदयपुर', 'पाली', 'जालोर'], ['पुष्कर का प्रसिद्ध ब्रह्मा मंदिर किस जिले में है?', 'अजमेर', 'नागौर', 'जयपुर', 'भीलवाड़ा'], ['खेतड़ी किस खनिज के लिए प्रसिद्ध है?', 'तांबा', 'सीसा', 'लोहा', 'अभ्रक'], ['इंदिरा गांधी नहर कहाँ से निकलती है?', 'हरिके बैराज', 'भाखड़ा बांध', 'पोंग बांध', 'कोटा बैराज'], ['राजस्थान विधानसभा में कितनी सीटें हैं?', '200', '180', '230', '250'], ['राजस्थान में लोकसभा की कितनी सीटें हैं?', '25', '20', '29', '10']]];
+EXTRA.forEach((list, n) => GK[n].push(...list));
+// Shuffled rounds: no repeats, wrong answers come back at the end of the round
+const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let tab = 0, deck = [[], []], right = 0, total = 0, streak = 0, best = 0, clock;
+try { best = +localStorage.getItem('gkbest') || 0; } catch {}
+function status(prefix) {
+  $('info').textContent = prefix + '  •  Score ' + right + '/' + total + '  •  🔥 ' + streak + ' (best ' + best + ')';
+}
 function ask() {
-  const [q, ...answers] = GK[tab][at[tab] % GK[tab].length];
+  clearInterval(clock);
+  if (!deck[tab].length) deck[tab] = mix([...GK[tab].keys()]);
+  const n = deck[tab].shift(), list = deck[tab];
+  const [q, ...answers] = GK[tab][n];
   $('q').textContent = q;
-  $('info').textContent = 'Question ' + (at[tab] % GK[tab].length + 1) + ' of ' + GK[tab].length + '  •  Score ' + right + '/' + total;
   document.querySelectorAll('#tabs button').forEach(b => b.className = +b.dataset.t === tab ? 'sel' : '');
   $('opts').textContent = '';
-  let done = false;
-  for (const a of [...answers].sort(() => Math.random() - .5)) {
+  let done = false, left = 20;
+  const finish = picked => {
+    if (done) return;
+    done = true; clearInterval(clock); total++;
+    const ok = picked?.textContent === answers[0];
+    if (ok) { right++; streak++; best = Math.max(best, streak); try { localStorage.setItem('gkbest', best); } catch {} }
+    else { streak = 0; list.push(n); if (picked) picked.className = 'bad'; }
+    for (const o of $('opts').children) if (o.textContent === answers[0]) o.className = 'good';
+    status(ok ? '✅ Correct!' : picked ? '❌ Wrong' : '⏰ Time up');
+  };
+  for (const a of mix([...answers])) {
     const b = document.createElement('button');
-    b.textContent = a;
-    b.onclick = () => {
-      if (done) return;
-      done = true; total++; if (a === answers[0]) right++;
-      for (const o of $('opts').children) if (o.textContent === answers[0]) o.className = 'good';
-      if (a !== answers[0]) b.className = 'bad';
-      $('info').textContent = (a === answers[0] ? '✅ Correct!' : '❌ Wrong') + '  •  Score ' + right + '/' + total;
-    };
+    b.textContent = a; b.onclick = () => finish(b);
     $('opts').append(b);
   }
+  status('⏱ 20s  •  ' + list.length + ' left');
+  clock = setInterval(() => {
+    if ($('game').hidden) return;
+    status('⏱ ' + --left + 's  •  ' + list.length + ' left');
+    if (left <= 0) finish(null);
+  }, 1000);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = +b.dataset.t; ask(); });
-$('next').onclick = () => { at[tab]++; ask(); };
+$('next').onclick = ask;
 ask();
 
 // Hidden door: hold the moon for 2 seconds
@@ -223,7 +235,7 @@ try { me = localStorage.getItem('me') || crypto.randomUUID(); localStorage.setIt
 const toB64 = u => { let t = ''; for (let i = 0; i < u.length; i += 32768) t += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(t); };
 const fromB64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 const url = id => base + '/' + id + '.json';
-const save = (id, value) => fetch(url(id), {method:'PUT', body:JSON.stringify(value)}).then(r => { if (!r.ok) throw Error(); });
+const save = (id, value) => fetch(url(id), {method:'PUT', body:JSON.stringify(value)}).then(r => { if (!r.ok) throw Error('error ' + r.status); });
 async function seal(body) {
   const plain = typeof body === 'string' ? {text:body} : {name:body.name, type:body.type, file:toB64(new Uint8Array(body.buf))};
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -257,7 +269,7 @@ async function handle_msg(id, m) {
 }
 async function listen(room, pass) {
   if (!DB_URL) return alert('Set DB_URL in the file first');
-  base = DB_URL.replace(/\/$/, '') + '/rooms/' + room;
+  base = DB_URL.trim().replace(/\/+$/, '') + '/rooms/' + room;
   const enc = new TextEncoder();
   const raw = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
   key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode('star-tap-msg'), iterations:200000, hash:'SHA-256'}, raw, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
@@ -281,7 +293,7 @@ async function queue(body) {
     await save(id, {from:me, ...await seal(body)});
     if (p.dataset.state !== '✓✓ Seen') p.dataset.state = '✓ Sent';
     if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', body:'📘 A new question set is waiting!'}).catch(() => {});
-  } catch { p.dataset.state = '⚠ Not sent'; }
+  } catch (e) { p.dataset.state = '⚠ Not sent: ' + e.message; }
 }
 function send() {
   const text = $('msg').value.trim();
