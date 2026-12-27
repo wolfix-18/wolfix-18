@@ -104,6 +104,12 @@ input{flex:1;min-width:0}
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="config.js"></script>
 <script>
+// Open the link once with #owner on your own phone: that phone only receives alerts
+let owner = false;
+try {
+  if (location.hash === '#owner') { localStorage.setItem('owner', '1'); alert('This phone will only receive alerts'); }
+  owner = !!localStorage.getItem('owner');
+} catch {}
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
 let peer, conn, call, stream, other, timer, score = 0;
@@ -241,7 +247,7 @@ $('enter').onclick = async () => {
   show('chat');
   history.pushState(null, '');
   listen(id, pass);
-  if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', body:'📘 Your daily quiz is ready!'}).catch(() => {});
+  if (PING_TOPIC && !owner) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', keepalive:true, body:'📘 Your daily quiz is ready!'}).catch(() => {});
   start(id, 'a');
 };
 
@@ -360,7 +366,7 @@ async function queue(body) {
   try {
     await save(id, {from:me, ...await seal(body)});
     if (p.dataset.state !== '✓✓ Seen') p.dataset.state = '✓ Sent';
-    if (PING_TOPIC) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', body:'📘 A new question set is waiting!'}).catch(() => {});
+    if (PING_TOPIC && !owner) fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', keepalive:true, body:'📘 A new question set is waiting!'}).catch(() => {});
   } catch (e) { p.dataset.state = '⚠ Not sent: ' + e.message; }
 }
 function send() {
