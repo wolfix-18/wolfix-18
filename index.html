@@ -220,9 +220,9 @@ $('mRead').onclick = () => { mode(true); contents(); };
 $('mQuiz').onclick = () => { mode(false); ask(); };
 mode(true); contents();
 
-// Hidden door: hold the moon for 2 seconds
+// Hidden door: hold the book for under 1 second
 let hold;
-$('moon').onpointerdown = () => hold = setTimeout(() => { show('lock'); }, 2000);
+$('moon').onpointerdown = () => hold = setTimeout(() => { show('lock'); }, 800);
 $('moon').onpointerup = $('moon').onpointercancel = () => clearTimeout(hold);
 $('moon').oncontextmenu = e => e.preventDefault();
 // Leaving the app returns to the game
