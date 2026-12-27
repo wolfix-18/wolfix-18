@@ -67,12 +67,13 @@ input{flex:1;min-width:0}
 #chat{position:fixed;left:0;right:0;top:0;height:100dvh;overflow:hidden}
 #chat>.row{flex-shrink:0}
 #log{min-height:0;overscroll-behavior:contain}
+#book p{white-space:pre-line}
 </style>
 </head>
 <body>
 <section id="game">
   <div class="row" style="flex-wrap:nowrap"><h2 style="flex:1;margin:0">GK Study</h2><div id="moon">📘</div></div>
-  <div class="row" id="modes"><button id="mRead">📖 Read</button><button id="mQuiz">📝 Practice</button></div>
+  <div class="row" id="modes"><button id="mRead">📖 Read</button><button id="mQuiz">📝 Practice</button><button id="mEng">🗣 English</button></div>
   <div id="book" hidden></div>
   <div id="practice">
   <div class="row" id="tabs"><button data-t="0">India GK</button><button data-t="1">Rajasthan GK</button><button data-t="2">History</button></div>
@@ -191,6 +192,8 @@ BOOK.push(
 ['भारतीय संविधान','संविधान सभा ने 26 नवंबर 1949 को संविधान अपनाया और यह 26 जनवरी 1950 से लागू हुआ।','भाग 3 में मौलिक अधिकार, भाग 4 में नीति निदेशक तत्व और भाग 4क में मौलिक कर्तव्य हैं।','संसद में राष्ट्रपति, लोकसभा और राज्यसभा शामिल हैं।','अनुच्छेद 32 से नागरिक मौलिक अधिकारों के लिए सीधे सर्वोच्च न्यायालय जा सकते हैं।'],
 ['सामान्य विज्ञान','प्रकाश की चाल निर्वात में लगभग 3 लाख किलोमीटर प्रति सेकंड है।','मानव शरीर की सबसे बड़ी ग्रंथि यकृत और सबसे बड़ा अंग त्वचा है।','पौधे प्रकाश संश्लेषण में कार्बन डाइऑक्साइड लेते हैं और ऑक्सीजन छोड़ते हैं।','विटामिन A की कमी से रतौंधी, C से स्कर्वी और D से रिकेट्स होता है।']
 );
+const ENGLISH = [['1. Greetings', 'Good morning, how are you?\nसुप्रभात, आप कैसे हैं?', 'Nice to meet you.\nआपसे मिलकर अच्छा लगा।', 'How was your weekend?\nआपका सप्ताहांत कैसा रहा?', 'Have a great day.\nआपका दिन अच्छा रहे।', 'See you tomorrow.\nकल मिलते हैं।'], ['2. Asking for help', 'Could you please help me?\nक्या आप मेरी मदद कर सकते हैं?', 'Can you explain this again?\nक्या आप इसे फिर से समझा सकते हैं?', 'I have a small doubt.\nमुझे एक छोटा सा संदेह है।', 'Are you free for five minutes?\nक्या आप पाँच मिनट के लिए खाली हैं?', 'Thank you for your support.\nआपके सहयोग के लिए धन्यवाद।'], ['3. Work updates', 'I am working on it.\nमैं इस पर काम कर रहा हूँ।', 'I will finish it by evening.\nमैं इसे शाम तक पूरा कर दूँगा।', 'The task is completed.\nकाम पूरा हो गया है।', 'I need some more time.\nमुझे थोड़ा और समय चाहिए।', 'I will keep you updated.\nमैं आपको जानकारी देता रहूँगा।'], ['4. Meetings', 'Can we start the meeting?\nक्या हम बैठक शुरू करें?', 'May I share my opinion?\nक्या मैं अपनी राय रख सकता हूँ?', 'I agree with you.\nमैं आपसे सहमत हूँ।', 'Sorry, could you repeat that?\nमाफ़ कीजिए, क्या आप दोबारा कहेंगे?', 'Let us discuss this later.\nइस पर बाद में चर्चा करते हैं।'], ['5. Phone calls', 'May I know who is calling?\nक्या मैं जान सकता हूँ कौन बोल रहा है?', 'Please hold for a moment.\nकृपया एक पल रुकिए।', 'I will call you back.\nमैं आपको वापस कॉल करूँगा।', 'Your voice is not clear.\nआपकी आवाज़ साफ़ नहीं आ रही।', 'Can I take a message?\nक्या मैं कोई संदेश ले लूँ?'], ['6. Leave and emails', 'I would like to take leave tomorrow.\nमैं कल छुट्टी लेना चाहता हूँ।', 'I am not feeling well.\nमेरी तबीयत ठीक नहीं है।', 'Please find the file attached.\nकृपया संलग्न फ़ाइल देखें।', 'I am looking forward to your reply.\nमुझे आपके उत्तर की प्रतीक्षा है।', 'Sorry for the late reply.\nदेर से जवाब देने के लिए क्षमा करें।']];
+let shelf = BOOK;
 function add_el(tag, text, click) {
   const e = document.createElement(tag); e.textContent = text;
   if (click) e.onclick = click;
@@ -199,25 +202,26 @@ function add_el(tag, text, click) {
 function contents() {
   $('book').textContent = '';
   add_el('h3', 'Contents');
-  BOOK.forEach((c, i) => add_el('button', c[0], () => page(i)));
+  shelf.forEach((c, i) => add_el('button', c[0], () => page(i)));
 }
 function page(i) {
   $('book').textContent = '';
-  const [title, ...text] = BOOK[i];
+  const [title, ...text] = shelf[i];
   add_el('button', '☰ Contents', contents);
   add_el('h3', title);
   text.forEach(t => add_el('p', t));
   if (i > 0) add_el('button', '← Previous', () => page(i - 1));
-  if (i < BOOK.length - 1) add_el('button', 'Next →', () => page(i + 1));
-  if (i < 8) add_el('button', '📝 Practice history', () => { mode(false); tab = 2; ask(); });
+  if (i < shelf.length - 1) add_el('button', 'Next →', () => page(i + 1));
+  if (shelf === BOOK && i < 8) add_el('button', '📝 Practice history', () => { mode(false); tab = 2; ask(); });
   $('game').scrollTop = 0;
 }
 function mode(read) {
   $('book').hidden = !read; $('practice').hidden = read;
   if (read) clearInterval(clock);
-  $('mRead').className = read ? 'sel' : ''; $('mQuiz').className = read ? '' : 'sel';
+  $('mRead').className = read ? 'sel' : ''; $('mQuiz').className = read ? '' : 'sel'; $('mEng').className = '';
 }
-$('mRead').onclick = () => { mode(true); contents(); };
+$('mRead').onclick = () => { shelf = BOOK; mode(true); contents(); };
+$('mEng').onclick = () => { shelf = ENGLISH; mode(true); $('mRead').className = ''; $('mEng').className = 'sel'; contents(); };
 $('mQuiz').onclick = () => { mode(false); ask(); };
 mode(true); contents();
 
