@@ -58,16 +58,26 @@ input{flex:1;min-width:0}
 #opts button{background:#fff;text-align:left}
 #opts button.good{background:#3ddc84}
 #opts button.bad{background:#ff7b7b}
+#game>*,#practice>*{flex-shrink:0}
+#modes button,#tabs button{flex:1}
+#modes button{background:#3a3f85;color:#fff}
+#modes button.sel{background:#ffd23f;color:#1b1e4b}
+#book,#practice{display:flex;flex-direction:column;gap:10px}
+#book p{margin:0;background:#fffaf0;color:#222;padding:14px;border-radius:10px;line-height:1.7}
 </style>
 </head>
 <body>
 <section id="game">
   <div class="row" style="flex-wrap:nowrap"><h2 style="flex:1;margin:0">GK Study</h2><div id="moon">📘</div></div>
-  <div class="row" id="tabs"><button data-t="0">India GK</button><button data-t="1">Rajasthan GK</button></div>
+  <div class="row" id="modes"><button id="mRead">📖 Read</button><button id="mQuiz">📝 Practice</button></div>
+  <div id="book" hidden></div>
+  <div id="practice">
+  <div class="row" id="tabs"><button data-t="0">India GK</button><button data-t="1">Rajasthan GK</button><button data-t="2">History</button></div>
   <p id="info"></p>
   <h3 id="q"></h3>
   <div id="opts"></div>
   <button id="next">Next question</button>
+  </div>
 </section>
 
 <section id="lock" hidden>
@@ -104,7 +114,7 @@ const EXTRA = [[['भारत का राष्ट्रगान किस�
 EXTRA.forEach((list, n) => GK[n].push(...list));
 // Shuffled rounds: no repeats, wrong answers come back at the end of the round
 const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-let tab = 0, deck = [[], []], right = 0, total = 0, streak = 0, best = 0, clock;
+let tab = 0, deck = [[], [], []], right = 0, total = 0, streak = 0, best = 0, clock;
 try { best = +localStorage.getItem('gkbest') || 0; } catch {}
 function status(prefix) {
   $('info').textContent = prefix + '  •  Score ' + right + '/' + total + '  •  🔥 ' + streak + ' (best ' + best + ')';
@@ -142,6 +152,57 @@ function ask() {
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = +b.dataset.t; ask(); });
 $('next').onclick = ask;
 ask();
+
+// Book: [title, paragraphs...]
+const BOOK = [
+['भारत 1: सिंधु घाटी सभ्यता','यह भारत की पहली नगरीय सभ्यता थी, जिसका विकसित काल लगभग 2600 से 1900 ईसा पूर्व माना जाता है।','हड़प्पा की खुदाई 1921 में दयाराम साहनी ने और मोहनजोदड़ो की 1922 में राखालदास बनर्जी ने शुरू की।','पक्की ईंटों के मकान, ढकी नालियाँ और मोहनजोदड़ो का विशाल स्नानागार इसकी पहचान हैं। गुजरात का लोथल बंदरगाह नगर था।'],
+['भारत 2: वैदिक काल','यह काल लगभग 1500 से 600 ईसा पूर्व का माना जाता है।','चार वेद हैं: ऋग्वेद, सामवेद, यजुर्वेद और अथर्ववेद। ऋग्वेद सबसे पुराना है।','आरंभिक समाज पशुपालन पर आधारित था, बाद में खेती का महत्व बढ़ा।'],
+['भारत 3: मौर्य और गुप्त','चंद्रगुप्त मौर्य ने लगभग 322 ईसा पूर्व में चाणक्य की सहायता से मौर्य साम्राज्य बनाया।','सम्राट अशोक ने 261 ईसा पूर्व के कलिंग युद्ध के बाद धम्म का मार्ग अपनाया। सारनाथ का सिंह स्तंभ हमारा राष्ट्रीय चिह्न है।','गुप्त काल (लगभग 320 से 550 ई.) में आर्यभट और कालिदास जैसे विद्वान हुए।'],
+['भारत 4: मुग़ल और स्वतंत्रता','1526 में पानीपत के पहले युद्ध में बाबर ने इब्राहिम लोदी को हराकर मुग़ल शासन शुरू किया। शाहजहाँ ने ताजमहल बनवाया।','1857 में पहला स्वतंत्रता संग्राम हुआ और 1885 में कांग्रेस की स्थापना हुई।','असहयोग (1920), दांडी यात्रा (1930) और भारत छोड़ो (1942) के बाद 15 अगस्त 1947 को देश आज़ाद हुआ।'],
+['राजस्थान 1: प्राचीन काल','हनुमानगढ़ के कालीबंगा से जुते हुए खेत के प्रमाण मिले हैं।','उदयपुर के पास आहड़ ताम्रयुगीन स्थल है।','प्राचीन मत्स्य महाजनपद की राजधानी विराटनगर (बैराठ) थी, जहाँ अशोक के शिलालेख भी मिले हैं।'],
+['राजस्थान 2: मेवाड़','बप्पा रावल को मेवाड़ में गुहिल शक्ति का संस्थापक माना जाता है।','राणा कुंभा ने विजय स्तंभ और कुंभलगढ़ बनवाया। राणा सांगा ने 1527 में खानवा में बाबर से युद्ध किया।','महाराणा प्रताप ने 1576 में हल्दीघाटी का युद्ध लड़ा और 1582 में दिवेर में बड़ी जीत पाई।'],
+['राजस्थान 3: मारवाड़, बीकानेर, जयपुर','राव जोधा ने 1459 में जोधपुर बसाया।','राव बीका ने 1488 में बीकानेर की स्थापना की।','सवाई जय सिंह द्वितीय ने 1727 में जयपुर बसाया और जंतर मंतर बनवाया।'],
+['राजस्थान 4: एकीकरण','राजस्थान का एकीकरण 1948 से 1956 तक सात चरणों में हुआ।','30 मार्च 1949 को वृहत राजस्थान बना, इसलिए यह दिन राजस्थान दिवस है।','1 नवंबर 1956 को एकीकरण पूरा हुआ। इसमें सरदार पटेल की बड़ी भूमिका थी।']
+];
+GK.push([
+ ['हड़प्पा की खुदाई किसने शुरू की?','दयाराम साहनी','राखालदास बनर्जी','जॉन मार्शल','कनिंघम'],
+ ['सबसे पुराना वेद कौन सा है?','ऋग्वेद','सामवेद','यजुर्वेद','अथर्ववेद'],
+ ['कलिंग युद्ध किसने लड़ा?','अशोक','चंद्रगुप्त मौर्य','बिंदुसार','समुद्रगुप्त'],
+ ['पानीपत का पहला युद्ध कब हुआ?','1526','1556','1761','1527'],
+ ['जुते हुए खेत के प्रमाण कहाँ मिले?','कालीबंगा','आहड़','बैराठ','गणेश्वर'],
+ ['खानवा का युद्ध कब हुआ?','1527','1576','1526','1582'],
+ ['जोधपुर किसने बसाया?','राव जोधा','राव बीका','राव मालदेव','जसवंत सिंह'],
+ ['जयपुर की स्थापना कब हुई?','1727','1459','1488','1818']
+]);
+function add_el(tag, text, click) {
+  const e = document.createElement(tag); e.textContent = text;
+  if (click) e.onclick = click;
+  $('book').append(e); return e;
+}
+function contents() {
+  $('book').textContent = '';
+  add_el('h3', 'Contents');
+  BOOK.forEach((c, i) => add_el('button', c[0], () => page(i)));
+}
+function page(i) {
+  $('book').textContent = '';
+  const [title, ...text] = BOOK[i];
+  add_el('button', '☰ Contents', contents);
+  add_el('h3', title);
+  text.forEach(t => add_el('p', t));
+  if (i > 0) add_el('button', '← Previous', () => page(i - 1));
+  if (i < BOOK.length - 1) add_el('button', 'Next →', () => page(i + 1));
+  add_el('button', '📝 Practice history', () => { mode(false); tab = 2; ask(); });
+  $('game').scrollTop = 0;
+}
+function mode(read) {
+  $('book').hidden = !read; $('practice').hidden = read;
+  if (read) clearInterval(clock);
+  $('mRead').className = read ? 'sel' : ''; $('mQuiz').className = read ? '' : 'sel';
+}
+$('mRead').onclick = () => { mode(true); contents(); };
+$('mQuiz').onclick = () => { mode(false); ask(); };
+mode(true); contents();
 
 // Hidden door: hold the moon for 2 seconds
 let hold;
