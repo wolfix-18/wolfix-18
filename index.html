@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>GK Study</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
@@ -64,6 +64,9 @@ input{flex:1;min-width:0}
 #modes button.sel{background:#ffd23f;color:#1b1e4b}
 #book,#practice{display:flex;flex-direction:column;gap:10px}
 #book p{margin:0;background:#fffaf0;color:#222;padding:14px;border-radius:10px;line-height:1.7}
+#chat{position:fixed;left:0;right:0;top:0;height:100dvh;overflow:hidden}
+#chat>.row{flex-shrink:0}
+#log{min-height:0;overscroll-behavior:contain}
 </style>
 </head>
 <body>
@@ -82,7 +85,7 @@ input{flex:1;min-width:0}
 
 <section id="lock" hidden>
   <h2>Enter code</h2>
-  <input id="code" type="password" style="flex:none" placeholder="At least 8 characters">
+  <input id="code" type="password" inputmode="numeric" style="flex:none" placeholder="4-digit code">
   <button id="enter">Open</button>
   <button class="back">Back to game</button>
 </section>
@@ -239,7 +242,7 @@ async function roomId(pass) {
 
 $('enter').onclick = async () => {
   const pass = $('code').value;
-  if (pass.length < 8) return alert('Code must be at least 8 characters');
+  if (pass.length < 4) return alert('Code must be at least 4 digits');
   $('code').value = '';
   if (MERA_CODE === 'your-code-here') return alert('Set your code in the file first');
   if (pass !== MERA_CODE) return alert('Wrong code');
@@ -295,11 +298,11 @@ function add(text, mine) {
     const a = document.createElement('a');
     a.href = url; a.download = text.name; a.textContent = '⬇ Save';
     p.append(m, a);
-    m.onload = m.onloadeddata = () => p.scrollIntoView(false);
+    m.onload = m.onloadeddata = () => ($('log').scrollTop = $('log').scrollHeight);
   }
   if (mine) p.className = 'me';
   $('log').append(p);
-  p.scrollIntoView();
+  $('log').scrollTop = $('log').scrollHeight;
   return p;
 }
 // Messages wait in Firebase (encrypted) until the friend sees them
@@ -375,6 +378,19 @@ function send() {
   queue(text); $('msg').value = '';
 }
 $('send').onclick = send;
+// Keyboard stays open on Send
+$('send').onpointerdown = e => e.preventDefault();
+// Fit the chat above the keyboard and keep the newest message in view
+const bottom = () => $('log').scrollTop = $('log').scrollHeight;
+function fit() {
+  if (!window.visualViewport) return;
+  $('chat').style.height = visualViewport.height + 'px';
+  $('chat').style.top = visualViewport.offsetTop + 'px';
+  bottom();
+}
+window.visualViewport?.addEventListener('resize', fit);
+window.visualViewport?.addEventListener('scroll', fit);
+$('msg').onfocus = () => setTimeout(fit, 300);
 let picking = false;
 $('attach').onclick = () => { picking = true; $('file').click(); };
 $('file').onchange = async () => {
