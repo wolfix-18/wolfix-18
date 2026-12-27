@@ -113,6 +113,7 @@ try {
   if (location.hash === '#owner') { localStorage.setItem('owner', '1'); alert('This phone will only receive alerts'); }
   owner = !!localStorage.getItem('owner');
 } catch {}
+navigator.serviceWorker?.register('sw.js').catch(() => {});
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
 let peer, conn, call, stream, other, timer, score = 0;
