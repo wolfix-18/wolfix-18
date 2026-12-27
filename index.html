@@ -51,7 +51,7 @@ input{flex:1;min-width:0}
 #log p.me::before{content:'ME';color:#f23c57}
 #log p.me::after{content:attr(data-state);display:block;font-size:11px;color:#888}
 #game{padding:16px;overflow:auto;touch-action:auto}
-#moon{position:static;font-size:32px}
+#moon{position:static;font-size:32px;padding:8px;touch-action:none;user-select:none;-webkit-user-select:none}
 #tabs button{flex:1;background:#3a3f85;color:#fff}
 #tabs button.sel{background:#ffd23f;color:#1b1e4b}
 #opts{display:flex;flex-direction:column;gap:10px}
@@ -146,7 +146,7 @@ ask();
 // Hidden door: hold the moon for 2 seconds
 let hold;
 $('moon').onpointerdown = () => hold = setTimeout(() => { show('lock'); }, 2000);
-$('moon').onpointerup = $('moon').onpointerleave = $('moon').onpointercancel = () => clearTimeout(hold);
+$('moon').onpointerup = $('moon').onpointercancel = () => clearTimeout(hold);
 $('moon').oncontextmenu = e => e.preventDefault();
 // Leaving the app returns to the game
 document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden && !picking) leave(); });
