@@ -68,6 +68,12 @@ input{flex:1;min-width:0}
 #chat>.row{flex-shrink:0}
 #log{min-height:0;overscroll-behavior:contain}
 #book p{white-space:pre-line}
+#chat,#chat>.row{background:#121212;color:#eee;border-color:#2a2a2a}
+#chat button{background:#262626;color:#eee}
+#status{color:#bbb}
+#msg{background:#1f1f1f;color:#eee}
+#log p,#log p.me{color:#eee}
+#typing{flex-shrink:0;padding:6px 14px;color:#0eadff;font-size:14px;animation:pop .2s}
 </style>
 </head>
 <body>
@@ -102,6 +108,7 @@ input{flex:1;min-width:0}
   </div>
   <div class="row" id="controls" hidden><button id="mute">🎤 Mute</button><button id="end">End call</button></div>
   <div id="log"></div>
+  <div id="typing" hidden>✍️ Friend is typing…</div>
   <div class="row"><button id="attach">📎</button><input id="file" type="file" accept="image/*,video/*" hidden><input id="msg" placeholder="Send a chat"><button id="send">Send</button></div>
 </section>
 
@@ -287,11 +294,18 @@ function connect() {
   $('status').textContent = '⏳ Friend has not opened the chat yet';
   wire(peer.connect(other, {reliable:true}));
 }
+let typingTimer, lastTyped = 0;
 function wire(c) {
   if (c.peer !== other) return c.close();
+  c.on('data', d => {
+    if (!d?.typing || c !== conn) return;
+    $('typing').hidden = false; $('log').scrollTop = $('log').scrollHeight;
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => $('typing').hidden = true, 2000);
+  });
   c.on('open', () => { if (conn?.open && conn !== c) return; conn = c; $('status').textContent = '🟢 Online'; });
   
-  c.on('close', () => { if (c === conn) { conn = null; document.querySelectorAll('#log p.seen').forEach(p => p.remove()); $('status').textContent = 'Friend left'; } });
+  c.on('close', () => { if (c === conn) { conn = null; clearTimeout(typingTimer); $('typing').hidden = true; document.querySelectorAll('#log p.seen').forEach(p => p.remove()); $('status').textContent = 'Friend left'; } });
 }
 function add(text, mine) {
   const p = document.createElement('p');
@@ -345,7 +359,7 @@ async function handle_msg(id, m) {
     }
   } else if (!m.seen && !bubbles.has(id) && !document.hidden) {
     bubbles.set(id, null);
-    add(await unseal(m), false);
+    $('typing').hidden = true; add(await unseal(m), false);
     save(id, {from:m.from, seen:true});
   }
 }
@@ -383,6 +397,9 @@ function send() {
   queue(text); $('msg').value = '';
 }
 $('send').onclick = send;
+$('msg').oninput = () => {
+  if (conn?.open && Date.now() - lastTyped > 1000) { lastTyped = Date.now(); conn.send({typing:true}); }
+};
 // Keyboard stays open on Send
 $('send').onpointerdown = e => e.preventDefault();
 // Fit the chat above the keyboard and keep the newest message in view
