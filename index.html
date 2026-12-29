@@ -121,6 +121,7 @@ input{flex:1;min-width:0}
 let owner = false;
 try {
   if (location.hash === '#owner') { localStorage.setItem('owner', '1'); alert('This phone will only receive alerts'); }
+  if (location.hash === '#sender') { localStorage.removeItem('owner'); alert('This device will now send alerts'); }
   owner = !!localStorage.getItem('owner');
 } catch {}
 navigator.serviceWorker?.register('sw.js').catch(() => {});
@@ -240,7 +241,7 @@ $('moon').onpointerdown = () => hold = setTimeout(() => { show('lock'); }, 800);
 $('moon').onpointerup = $('moon').onpointercancel = () => clearTimeout(hold);
 $('moon').oncontextmenu = e => e.preventDefault();
 // Leaving the app returns to the game
-document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden && !picking) leave(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && $('game').hidden && !picking && matchMedia('(pointer: coarse)').matches) leave(); });
 // On exit, close the connection and clear the chat
 function leave() { conn?.close(); peer?.destroy(); $('log').textContent = ''; setTimeout(() => location.reload(), 300); }
 document.querySelectorAll('.back').forEach(b => b.onclick = leave);
@@ -348,6 +349,12 @@ async function unseal(m) {
 function mine(id, body) {
   const p = add(body, true); p.dataset.state = '⏳ Sending'; bubbles.set(id, p); return p;
 }
+const later = new Map();
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  for (const [id, m] of later) handle_msg(id, m);
+  later.clear();
+});
 async function handle_msg(id, m) {
   if (!m) return;
   if (m.from === me) {
@@ -359,7 +366,9 @@ async function handle_msg(id, m) {
       bubbles.set(id, null);
       mine(id, await unseal(m)).dataset.state = '✓ Sent';
     }
-  } else if (!m.seen && !bubbles.has(id) && !document.hidden) {
+  } else if (!m.seen && document.hidden) {
+    later.set(id, m);
+  } else if (!m.seen && !bubbles.has(id)) {
     bubbles.set(id, null);
     $('typing').hidden = true; add(await unseal(m), false);
     save(id, {from:m.from, seen:true});
