@@ -143,10 +143,11 @@ const staysOpen = () => {
   try { return !!localStorage.getItem('stay'); } catch { return false; }
 };
 // Telegram alerts. Open the link with #tg once, on the phone that should get them
-const BOT = (typeof TG_TOKEN !== 'undefined' && TG_TOKEN) || '9010899677:AAF7UUfycq4Ua7-LL1dKtKFy41H_oYlebs4';
+const BOT = (typeof TG_TOKEN !== 'undefined' && TG_TOKEN) || '';
 const chatFile = () => DB_URL.trim().replace(/\/+$/, '') + '/rooms/tg-alert/chat.json';
 const tgSend = (chat, text) => fetch('https://api.telegram.org/bot' + BOT + '/sendMessage', {method:'POST', keepalive:true, body:new URLSearchParams({chat_id:chat, text})});
 async function telegramSetup() {
+  if (!BOT) return alert('Telegram is not set up yet.');
   try {
     const data = await (await fetch('https://api.telegram.org/bot' + BOT + '/getUpdates')).json();
     const chat = data.result?.map(u => u.message?.chat?.id).filter(Boolean).pop();
@@ -412,7 +413,7 @@ async function ping(body) {
   if (owner) return note('🔕 This device only receives alerts');
   try {
     const chat = (typeof TG_CHAT !== 'undefined' && TG_CHAT) || await (await fetch(chatFile())).json();
-    if (chat) {
+    if (BOT && chat) {
       const r = await tgSend(chat, body);
       return note(r.ok ? '🔔 Alert sent' : '⚠ Alert failed: error ' + r.status);
     }
