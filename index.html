@@ -142,6 +142,22 @@ const staysOpen = () => {
   if (/^(Win|Mac)/.test(navigator.platform)) return true;
   try { return !!localStorage.getItem('stay'); } catch { return false; }
 };
+// Telegram alerts. Open the link with #tg once, on the phone that should get them
+const BOT = (typeof TG_TOKEN !== 'undefined' && TG_TOKEN) || '9010899677:AAF7UUfycq4Ua7-LL1dKtKFy41H_oYlebs4';
+const chatFile = () => DB_URL.trim().replace(/\/+$/, '') + '/rooms/tg-alert/chat.json';
+const tgSend = (chat, text) => fetch('https://api.telegram.org/bot' + BOT + '/sendMessage', {method:'POST', keepalive:true, body:new URLSearchParams({chat_id:chat, text})});
+async function telegramSetup() {
+  try {
+    const data = await (await fetch('https://api.telegram.org/bot' + BOT + '/getUpdates')).json();
+    const chat = data.result?.map(u => u.message?.chat?.id).filter(Boolean).pop();
+    if (!chat) return alert('Send "hi" to your bot in Telegram, then reload this page.');
+    const saved = await fetch(chatFile(), {method:'PUT', body:JSON.stringify(String(chat))});
+    if (!saved.ok) return alert('Database error ' + saved.status);
+    await tgSend(chat, '📘 GK Study alerts are on');
+    alert('Done! Check Telegram.');
+  } catch { alert('Could not connect. Check the internet and reload.'); }
+}
+if (location.hash === '#tg') telegramSetup();
 const $ = id => document.getElementById(id);
 const show = id => ['game','lock','chat'].forEach(s => $(s).hidden = s !== id);
 let peer, conn, call, stream, other, timer, score = 0;
@@ -394,12 +410,13 @@ async function handle_msg(id, m) {
 async function ping(body) {
   const note = t => { $('alertinfo').textContent = t; };
   if (owner) return note('🔕 This device only receives alerts');
-  if (typeof TG_TOKEN !== 'undefined' && TG_TOKEN) {
-    try {
-      const r = await fetch('https://api.telegram.org/bot' + TG_TOKEN + '/sendMessage', {method:'POST', keepalive:true, body:new URLSearchParams({chat_id:TG_CHAT, text:body})});
+  try {
+    const chat = (typeof TG_CHAT !== 'undefined' && TG_CHAT) || await (await fetch(chatFile())).json();
+    if (chat) {
+      const r = await tgSend(chat, body);
       return note(r.ok ? '🔔 Alert sent' : '⚠ Alert failed: error ' + r.status);
-    } catch { return note('⚠ Alert blocked on this network'); }
-  }
+    }
+  } catch { return note('⚠ Alert blocked on this network'); }
   if (!PING_TOPIC) return note('🔕 No alert topic set');
   try {
     const r = await fetch('https://ntfy.sh/' + encodeURIComponent(PING_TOPIC) + '?title=GK+Study', {method:'POST', keepalive:true, body});
